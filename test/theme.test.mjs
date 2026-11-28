@@ -7,6 +7,12 @@ const fontStyles = await readFile(new URL("../dist/ouw25/styles/fonts.css", impo
 const template = await readFile(new URL("../dist/ouw25/templates/actor-notes.hbs", import.meta.url), "utf8");
 const actorCreateTemplate = await readFile(new URL("../dist/ouw25/templates/actor-create.hbs", import.meta.url), "utf8");
 
+test("merchant past and hiring appear above merits and flaws", () => {
+  const attributes = template.slice(template.indexOf('{{#> ouw25-tab tab=tabs.attributes layout="ouw25-merchant-layout"}}'),
+    template.indexOf('{{#*inline "ouw25-merchant-traits"}}'));
+  assert.match(attributes, /OUW25\.Past\.Title[\s\S]*\{\{> ouw25-hiring\}\}[\s\S]*\{\{> ouw25-merchant-traits\}\}/);
+});
+
 test("English reheat labels use the current terminology", async () => {
   const { OUW25 } = JSON.parse(await readFile(new URL("../dist/ouw25/lang/en.json", import.meta.url), "utf8"));
   for (const key of ["EnableForced", "DisableForced", "ForcedOn", "ForcedOff", "ForcedBlocked", "RequireMechanic"]) {

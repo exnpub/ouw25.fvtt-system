@@ -7,7 +7,8 @@ export function hasTraitPair(actor, system = actor.system) {
 }
 
 export function isPastLocked(actor) {
-  return Boolean(actor.system?.pastLocked || hasTraitPair(actor));
+  const past = actor.system?.past;
+  return Boolean(past && past !== "unset" && (actor.system?.pastLocked || hasTraitPair(actor)));
 }
 
 export async function founderActor(uuid, user = game.user) {

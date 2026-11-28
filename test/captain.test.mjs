@@ -89,13 +89,23 @@ test("GM reconciles existing founders and replaces a captain who becomes ineligi
 });
 
 test("past lock remains in force after traits are removed", () => {
-  const actor = { system: { merit: "strong", flaw: "unset", pastLocked: false },
+  const actor = { system: { past: "veteran", merit: "strong", flaw: "unset", pastLocked: false },
     items: [{ type: "trait", system: { code: "greedy" } }] };
   assert.equal(hasTraitPair(actor), true);
   assert.equal(isPastLocked(actor), true);
   actor.system.pastLocked = true;
   actor.items.length = 0;
   assert.equal(hasTraitPair(actor), false);
+  assert.equal(isPastLocked(actor), true);
+});
+
+test("an unselected past remains available even with a trait pair or a stale lock", () => {
+  const actor = { system: { past: "unset", merit: "strong", flaw: "greedy", pastLocked: false }, items: [] };
+  assert.equal(hasTraitPair(actor), true);
+  assert.equal(isPastLocked(actor), false);
+  actor.system.pastLocked = true;
+  assert.equal(isPastLocked(actor), false);
+  actor.system.past = "veteran";
   assert.equal(isPastLocked(actor), true);
 });
 

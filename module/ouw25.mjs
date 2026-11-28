@@ -151,9 +151,16 @@ class Ouw25Actor extends foundry.documents.Actor {
       for (const field of ["merit", "flaw"]) {
         if (Object.hasOwn(changed, `system.${field}`)) projected[field] = changed[`system.${field}`];
       }
-      if (this.system.pastLocked || hasTraitPair(this) || hasTraitPair(this, projected)) {
+      if (past !== undefined) projected.past = past;
+      const hadPast = Boolean(this.system.past && this.system.past !== "unset");
+      const hasPast = Boolean(projected.past && projected.past !== "unset");
+      if (hasPast && ((hadPast && (this.system.pastLocked || hasTraitPair(this))) || hasTraitPair(this, projected))) {
         changed.system ??= {};
         changed.system.pastLocked = true;
+        delete changed["system.pastLocked"];
+      } else if (!hadPast && hasPast && this.system.pastLocked) {
+        changed.system ??= {};
+        changed.system.pastLocked = false;
         delete changed["system.pastLocked"];
       }
     }
@@ -1993,7 +2000,7 @@ function queueCaptainReconciliation(cooperative) {
 function lockPastAfterTrait(item, userId) {
   const actor = item.parent;
   if (item.type !== "trait" || actor?.type !== "merchant" || !actor.isOwner || actor.system.pastLocked
-    || !hasTraitPair(actor) || (game.users?.activeGM ? !game.user.isActiveGM : game.user.id !== userId)) return;
+    || !isPastLocked(actor) || (game.users?.activeGM ? !game.user.isActiveGM : game.user.id !== userId)) return;
   actor.update({ "system.pastLocked": true }).catch(error => {
     console.error("OUW25 | Failed to lock past", error);
     ui.notifications.error(game.i18n.localize("OUW25.SaveStatus.Error"));
@@ -2002,7 +2009,7 @@ function lockPastAfterTrait(item, userId) {
 
 function guardTraitChange(item) {
   const actor = item.parent;
-  if (item.type !== "trait" || actor?.type !== "merchant" || actor.system.pastLocked || !hasTraitPair(actor)) return;
+  if (item.type !== "trait" || actor?.type !== "merchant" || actor.system.pastLocked || !isPastLocked(actor)) return;
   if (actor.isOwner) actor.update({ "system.pastLocked": true }).catch(error => {
     console.error("OUW25 | Failed to lock past", error);
     ui.notifications.error(game.i18n.localize("OUW25.SaveStatus.Error"));
@@ -2082,7 +2089,7 @@ Hooks.once("ready", async () => {
   if (!game.user.isActiveGM) return;
   syncPendingTokenNames();
   for (const actor of game.actors) {
-    if (actor.type === "merchant" && actor.system && !actor.system.pastLocked && hasTraitPair(actor)) {
+    if (actor.type === "merchant" && actor.system && !actor.system.pastLocked && isPastLocked(actor)) {
       try { await actor.update({ "system.pastLocked": true }); }
       catch (error) { console.error("OUW25 | Failed to migrate past lock", error); }
     } else if (actor.type === "cooperative" && actor.system?.founders?.length) {

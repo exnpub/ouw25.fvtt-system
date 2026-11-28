@@ -257,6 +257,28 @@ test("the built package registers models and an editable notes sheet for its dec
     assert.equal(hooks.get("preDeleteItem")(item), false);
     assert.equal(actor.system.pastLocked, true);
     assert.equal(hooks.get("preDeleteItem")(item), undefined);
+
+    actor.system = { past: "unset", merit: "strong", flaw: "greedy", pastLocked: false };
+    assert.equal(hooks.get("preDeleteItem")(item), undefined);
+    game.user = { id: "owner", isGM: false };
+    game.users.activeGM = null;
+    hooks.get("createItem")(item, {}, "owner");
+    assert.equal(actor.system.pastLocked, false);
+    const selectWithPair = { "system.past": "artist" };
+    await actor._preUpdate(selectWithPair, {}, {});
+    assert.equal(selectWithPair.system.pastLocked, true);
+    actor.system.pastLocked = true;
+    actor.system.flaw = "unset";
+    const selectWithStaleLock = { system: { past: "artist" } };
+    await actor._preUpdate(selectWithStaleLock, {}, {});
+    assert.equal(selectWithStaleLock.system.pastLocked, false);
+    actor.system = { past: "artist", merit: "strong", flaw: "unset", pastLocked: false };
+    const selectAgain = { system: { past: "veteran" } };
+    assert.notEqual(await actor._preUpdate(selectAgain, {}, {}), false);
+    actor.system = { past: "unset", merit: "strong", flaw: "unset", pastLocked: false };
+    const addFlaw = { system: { flaw: "greedy" } };
+    await actor._preUpdate(addFlaw, {}, {});
+    assert.equal(addFlaw.system.pastLocked, undefined);
     Object.assign(game, { user: saved.user, users: saved.users });
     globalThis.ui = saved.ui;
   }
@@ -520,7 +542,7 @@ test("the built package registers models and an editable notes sheet for its dec
         })), specialtyConflict: false,
         specialtyRestriction: null, specialtyFormula: "1d4", pasts: MERCHANT_PASTS.map(value => ({
           value, label: `OUW25.Past.${value}`, selected: value === "unset"
-        })), pastLocked: true, showFragile: false, fragile: false, luck: 0, luckNumberScale: 1, canSpend: false, canAdd: true, wounds: [
+        })), pastLocked: false, showFragile: false, fragile: false, luck: 0, luckNumberScale: 1, canSpend: false, canAdd: true, wounds: [
           { slot: 1, marked: true, lethal: false }, { slot: 2, marked: false, lethal: false },
           { slot: 3, marked: false, lethal: true }
         ] } : null
@@ -640,8 +662,11 @@ test("the built package registers models and an editable notes sheet for its dec
       globalThis.ui = { notifications: { warn: message => warnings.push(message) } };
       globalThis.game = { i18n: { localize: key => key } };
       const submit = system => sheet._processSubmitData(null, null, { system });
+      assert.deepEqual(await submit({ past: "artist" }), { system: { past: "artist" } });
+      sheet.actor.system.past = "artist";
       assert.deepEqual(await submit({ past: "savage" }), {});
       assert.equal(warnings.pop(), "OUW25.Past.Locked");
+      sheet.actor.system.past = "unset";
       sheet.actor.system.merit = "unset";
       assert.deepEqual(await submit({ past: "savage", specialty: "navigator" }), {});
       assert.equal(warnings.pop(), "OUW25.Specialty.Restriction.savage");
