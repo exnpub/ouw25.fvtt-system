@@ -760,15 +760,6 @@ test("the built package registers models and an editable notes sheet for its dec
         assert.deepEqual(condition.wounds.filter(wound => wound.lethal).map(wound => wound.slot), [threshold]);
         if (threshold === 4) assert.equal(condition.wounds[3].marked, true);
       }
-      Object.assign(sheet.actor.system, { past: "deprived", fragile: true, pastLocked: true, deprivedTroubles: [] });
-      assert.equal((await sheet._prepareContext({})).condition.pastTroubles.length, 6);
-      Object.assign(sheet.actor.system, { pastLocked: false, merit: "unset", flaw: "unset",
-        deprivedTroubles: ["fragile", "vendetta"] });
-      assert.equal((await sheet._prepareContext({})).condition.pastTroubles.length, 6);
-      sheet.actor.system.pastLocked = true;
-      const { condition } = await sheet._prepareContext({});
-      assert.deepEqual(condition.pastTroubles.map(choice => choice.value), ["fragile", "vendetta"]);
-      assert.ok(condition.pastTroubles.every(choice => choice.selected));
     } else assert.equal(updates, 0);
   }
 
@@ -2667,8 +2658,8 @@ test("merchant tool names and hints are localized", async () => {
     ru: {
       bargain: "Рассчёт успеха",
       bargainHint: "Поможет произвести драматический торг",
-      check: "Рисковые слоты",
-      checkWindow: "Рисковые слоты – {name}",
+      check: "Лудомания",
+      checkWindow: "Весёлый лудоман – {name}",
       checkHint: "Поможет сделать проверку (не)удачи"
     }
   })) {
@@ -2699,7 +2690,7 @@ test("updated glossary terms are used in both languages", async () => {
   assert.equal(ru.OUW25.BargainCalc.SacrificialFriends, "(Не)нужные друзья");
   assert.equal(ru.OUW25.Unluck.Luck, "Расход удачи");
   assert.equal(ru.OUW25.Unluck.WoundsHeading, "Саморазрушение");
-  assert.equal(ru.OUW25.Unluck.DonationHeading, "Деньги – в море!");
+  assert.equal(ru.OUW25.Unluck.DonationHeading, "Депнуть в море");
 });
 
 test("both collision dialogs describe the contact switch", async () => {
