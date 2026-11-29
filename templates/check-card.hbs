@@ -2,8 +2,8 @@
   <header>
     <h3>{{title}}</h3>
   </header>
-  <p class="ouw25-check-result">{{result}}</p>
-  {{#if hint}}<p>{{hint}}</p>{{/if}}
+  <p class="ouw25-check-result{{#if bargainCard}} ouw25-manual-guidance{{/if}}">{{result}}</p>
+  {{#if hint}}<p class="ouw25-manual-guidance">{{hint}}</p>{{/if}}
   {{#if state}}<p class="ouw25-check-state">{{localize state}}</p>{{/if}}
   {{#if details}}
     <details>

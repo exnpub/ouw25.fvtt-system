@@ -13,7 +13,7 @@ export async function transferCollision(actor, target, draft, open) {
   const existing = windows.get(key(actor, target));
   if (existing) {
     const confirmed = await foundry.applications.api.DialogV2.confirm({
-      classes: ["ouw25"], window: { title: game.i18n.localize("OUW25.Unluck.TransferTitle") },
+      classes: ["ouw25"], modal: true, window: { title: game.i18n.localize("OUW25.Unluck.TransferTitle") },
       content: `<p>${game.i18n.localize("OUW25.Unluck.TransferConfirm")}</p>`, rejectClose: false
     });
     if (confirmed && windows.get(key(actor, target)) === existing) await existing.receive(draft);

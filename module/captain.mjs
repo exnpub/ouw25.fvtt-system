@@ -1,4 +1,5 @@
 import { MERCHANT_TRAITS } from "./traits.mjs";
+import { pastSelectionComplete } from "./merchant.mjs";
 
 export function hasTraitPair(actor, system = actor.system) {
   const codes = [system?.merit, system?.flaw,
@@ -8,7 +9,8 @@ export function hasTraitPair(actor, system = actor.system) {
 
 export function isPastLocked(actor) {
   const past = actor.system?.past;
-  return Boolean(past && past !== "unset" && (actor.system?.pastLocked || hasTraitPair(actor)));
+  return Boolean(past && past !== "unset" && pastSelectionComplete(actor.system)
+    && (actor.system?.pastLocked || hasTraitPair(actor)));
 }
 
 export async function founderActor(uuid, user = game.user) {

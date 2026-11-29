@@ -109,6 +109,18 @@ test("an unselected past remains available even with a trait pair or a stale loc
   assert.equal(isPastLocked(actor), true);
 });
 
+test("deprived past remains unlocked until two distinct troubles are confirmed", () => {
+  const actor = { system: { past: "deprived", merit: "strong", flaw: "greedy",
+    pastLocked: true, fragile: true, deprivedTroubles: [] }, items: [] };
+  assert.equal(isPastLocked(actor), false);
+  actor.system.deprivedTroubles = ["fragile"];
+  assert.equal(isPastLocked(actor), false);
+  actor.system.deprivedTroubles = ["fragile", "fragile"];
+  assert.equal(isPastLocked(actor), false);
+  actor.system.deprivedTroubles = ["fragile", "vendetta"];
+  assert.equal(isPastLocked(actor), true);
+});
+
 test("reconciliation reports an unavailable previous captain without inventing their identity", async t => {
   const { gm, messages, merchant, cooperative } = setup(t);
   game.user = gm;

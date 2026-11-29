@@ -279,6 +279,37 @@ test("the built package registers models and an editable notes sheet for its dec
     const addFlaw = { system: { flaw: "greedy" } };
     await actor._preUpdate(addFlaw, {}, {});
     assert.equal(addFlaw.system.pastLocked, undefined);
+    actor.system = { past: "deprived", merit: "strong", flaw: "greedy", pastLocked: true,
+      fragile: true, deprivedTroubles: [] };
+    const invalidTroubles = { "system.deprivedTroubles": ["fragile"] };
+    assert.equal(await actor._preUpdate(invalidTroubles, {}, {}), false);
+    assert.equal(warnings.pop(), "OUW25.Past.TroublesInvalid");
+    const validTroubles = { "system.deprivedTroubles": ["fragile", "vendetta"] };
+    await actor._preUpdate(validTroubles, {}, {});
+    assert.equal(validTroubles.system.fragile, true);
+    assert.equal(validTroubles.system.pastLocked, true);
+    actor.system.deprivedTroubles = ["fragile", "vendetta"];
+    assert.equal(await actor._preUpdate({ "system.fragile": false }, {}, {}), false);
+    assert.equal(warnings.pop(), "OUW25.Past.Locked");
+    assert.equal(await actor._preUpdate({ "system.deprivedTroubles": ["target", "vendetta"] }, {}, {}), false);
+    assert.equal(warnings.pop(), "OUW25.Past.Locked");
+    actor.system = { past: "deprived", merit: "strong", flaw: "greedy", pastLocked: false,
+      fragile: false, deprivedTroubles: [] };
+    assert.equal(hooks.get("preDeleteItem")(item), false);
+    assert.equal(actor.system.pastLocked, true);
+    actor.system.flaw = "unset";
+    const completeAfterDeletion = { "system.deprivedTroubles": ["target", "vendetta"] };
+    await actor._preUpdate(completeAfterDeletion, {}, {});
+    assert.equal(completeAfterDeletion.system.pastLocked, true);
+    actor.system = { past: "deprived", merit: "unset", flaw: "unset", pastLocked: false,
+      fragile: true, deprivedTroubles: [] };
+    const nonFragile = { "system.deprivedTroubles": ["target", "vendetta"] };
+    await actor._preUpdate(nonFragile, {}, {});
+    assert.equal(nonFragile.system.fragile, false);
+    actor.system.deprivedTroubles = ["target", "vendetta"];
+    actor.system.fragile = false;
+    assert.equal(await actor._preUpdate({ "system.fragile": true }, {}, {}), false);
+    assert.equal(warnings.pop(), "OUW25.Past.TroublesInvalid");
     Object.assign(game, { user: saved.user, users: saved.users });
     globalThis.ui = saved.ui;
   }
@@ -332,6 +363,39 @@ test("the built package registers models and an editable notes sheet for its dec
   assert.equal(id, manifest.id);
   assert.deepEqual(options.types, types);
   {
+    const savedUi = globalThis.ui;
+    const warnings = [];
+    globalThis.ui = { notifications: { warn: message => warnings.push(message) } };
+    const sheet = new Sheet();
+    const actor = new CONFIG.Actor.documentClass();
+    actor.type = "merchant";
+    actor.prototypeToken = { texture: { src: "custom-token.webp" } };
+    actor.system = { past: "deprived", merit: "strong", flaw: "greedy",
+      pastLocked: true, fragile: true, deprivedTroubles: [] };
+    actor.items = [];
+    actor.update = async changes => {
+      if (await actor._preUpdate(changes, {}, {}) === false) return;
+      if (changes["system.deprivedTroubles"]) actor.system.deprivedTroubles = changes["system.deprivedTroubles"];
+      Object.assign(actor.system, changes.system);
+    };
+    sheet.actor = actor;
+    sheet.isEditable = true;
+    let choices = ["fragile"];
+    const target = { closest: () => ({ querySelectorAll: () => choices.map(value => ({ value })) }) };
+    const save = () => Sheet.DEFAULT_OPTIONS.actions.savePastTroubles.call(sheet, null, target);
+    await save();
+    assert.equal(warnings.pop(), "OUW25.Past.TroublesInvalid");
+    assert.deepEqual(actor.system.deprivedTroubles, []);
+    choices = ["fragile", "vendetta"];
+    await save();
+    assert.deepEqual(actor.system.deprivedTroubles, choices);
+    assert.equal(actor.system.fragile, true);
+    choices = ["target", "vendetta"];
+    await save();
+    assert.deepEqual(actor.system.deprivedTroubles, ["fragile", "vendetta"]);
+    globalThis.ui = savedUi;
+  }
+  {
     const saved = { dice: foundry.dice, chat: foundry.documents.ChatMessage, dialog: foundry.applications.api.DialogV2, lang: game.i18n.lang };
     const sheet = new Sheet();
     sheet.isEditable = true;
@@ -363,6 +427,8 @@ test("the built package registers models and an editable notes sheet for its dec
   assert.match(template, /name="system\.notes"/);
   assert.match(template, /type="submit"/);
   assert.match(template, /data-autosave-status/);
+  assert.match(template, /data-past-troubles[\s\S]*data-past-trouble[\s\S]*data-action="savePastTroubles"/);
+  assert.doesNotMatch(template, /name="system\.fragile"/);
   assert.match(template, /<output\b[^>]*ouw25-hold-status[^>]*occupied=ship\.hold\.occupied capacity=ship\.hold\.capacity/);
   assert.match(template, /\{\{#if ship\.hold\.nearFull\}\} class="ouw25-hold-warning"\{\{\/if\}\}\{\{#if ship\.hold\.overloaded\}\} class="ouw25-hold-warning"\{\{\/if\}\}>\{\{ship\.hold\.occupied\}\}/);
   assert.match(template, /<h4 class="ouw25-trait-name"\{\{#if tooltip\}\} tabindex="0" data-tooltip="\{\{localize tooltip\}\}"/);
@@ -542,7 +608,7 @@ test("the built package registers models and an editable notes sheet for its dec
         })), specialtyConflict: false,
         specialtyRestriction: null, specialtyFormula: "1d4", pasts: MERCHANT_PASTS.map(value => ({
           value, label: `OUW25.Past.${value}`, selected: value === "unset"
-        })), pastLocked: false, showFragile: false, fragile: false, luck: 0, luckNumberScale: 1, canSpend: false, canAdd: true, wounds: [
+        })), pastLocked: false, pastTroubles: null, luck: 0, luckNumberScale: 1, canSpend: false, canAdd: true, wounds: [
           { slot: 1, marked: true, lethal: false }, { slot: 2, marked: false, lethal: false },
           { slot: 3, marked: false, lethal: true }
         ] } : null
@@ -685,11 +751,24 @@ test("the built package registers models and an editable notes sheet for its dec
         const { condition, pastMoves } = await sheet._prepareContext({});
         assert.equal(pastMoves.help, `OUW25.PersonalAction.PastHelp.${past}`);
         if (past === "veteran") assert.equal(pastMoves.actions[0].id, "comrade");
-        assert.equal(condition.showFragile, past === "deprived");
+        assert.equal(Boolean(condition.pastTroubles), past === "deprived");
+        if (past === "deprived") {
+          assert.equal(condition.pastTroubles.length, 6);
+          assert.equal(condition.pastTroubles.find(choice => choice.value === "fragile").selected, fragile);
+        }
         assert.equal(condition.wounds.length, threshold);
         assert.deepEqual(condition.wounds.filter(wound => wound.lethal).map(wound => wound.slot), [threshold]);
         if (threshold === 4) assert.equal(condition.wounds[3].marked, true);
       }
+      Object.assign(sheet.actor.system, { past: "deprived", fragile: true, pastLocked: true, deprivedTroubles: [] });
+      assert.equal((await sheet._prepareContext({})).condition.pastTroubles.length, 6);
+      Object.assign(sheet.actor.system, { pastLocked: false, merit: "unset", flaw: "unset",
+        deprivedTroubles: ["fragile", "vendetta"] });
+      assert.equal((await sheet._prepareContext({})).condition.pastTroubles.length, 6);
+      sheet.actor.system.pastLocked = true;
+      const { condition } = await sheet._prepareContext({});
+      assert.deepEqual(condition.pastTroubles.map(choice => choice.value), ["fragile", "vendetta"]);
+      assert.ok(condition.pastTroubles.every(choice => choice.selected));
     } else assert.equal(updates, 0);
   }
 

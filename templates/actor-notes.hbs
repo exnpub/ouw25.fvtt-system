@@ -113,12 +113,6 @@
               </label>
             {{/each}}
           </div>
-          {{#if condition.showFragile}}
-            <label data-tooltip="{{localize "OUW25.Past.Fragile"}}">
-              <input type="checkbox" name="system.fragile" data-tooltip="{{localize "OUW25.Past.Fragile"}}" {{checked condition.fragile}} {{#unless editable}}disabled{{/unless}}>
-              {{localize "OUW25.Past.Fragile"}}
-            </label>
-          {{/if}}
         </div>
       {{/if}}
       <div class="ouw25-merchant-tools">
@@ -799,6 +793,20 @@
       {{#if pastMoves}}
       <div class="ouw25-profile-details">
         <p>{{localize pastMoves.help}}</p>
+        {{#if condition.pastTroubles}}
+          <div class="ouw25-past-troubles" data-past-troubles role="group" aria-label="{{localize "OUW25.Past.TroublesTitle"}}">
+            <h6>{{localize "OUW25.Past.TroublesTitle"}}</h6>
+            {{#each condition.pastTroubles}}
+              <label>
+                <input type="checkbox" data-past-trouble value="{{value}}" data-tooltip="{{localize label}}" {{checked selected}} {{#if @root.condition.pastLocked}}disabled{{else}}{{#unless @root.editable}}disabled{{/unless}}{{/if}}>
+                <span>{{localize label}}</span>
+              </label>
+            {{/each}}
+            {{#if editable}}{{#unless condition.pastLocked}}
+              <button type="button" data-action="savePastTroubles" data-tooltip="{{localize "OUW25.Past.TroublesSave"}}">{{localize "OUW25.Past.TroublesSave"}}</button>
+            {{/unless}}{{/if}}
+          </div>
+        {{/if}}
         {{#if editable}}
           {{#if pastMoves.actions}}
             <div class="ouw25-personal-actions">
@@ -806,10 +814,10 @@
                 <button type="button" data-action="rollPersonalAction" data-source="{{source}}" data-profile="{{value}}" data-move="{{id}}" data-tooltip="{{localize "OUW25.Tooltip.PersonalAction" action=label}}">{{caption}}</button>
               {{/each}}
             </div>
-            <p>{{localize "OUW25.PersonalAction.Manual"}}</p>
+            <p class="ouw25-manual-guidance">{{localize "OUW25.PersonalAction.Manual"}}</p>
           {{/if}}
-        </div>
         {{/if}}
+      </div>
       {{/if}}
     </fieldset>
   {{/if}}

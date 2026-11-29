@@ -3,6 +3,17 @@ export const MERCHANT_PASTS = [
   "augur", "gambler", "champion", "writer", "artist", "hard_worker", "sleeper", "defect", "slave"
 ];
 
+export const DEPRIVED_TROUBLES = ["fragile", "vendetta", "target", "celebrity", "allergies", "narcolepsy"];
+
+export function validDeprivedTroubles(choices) {
+  return Array.isArray(choices) && choices.length === 2
+    && new Set(choices).size === 2 && choices.every(choice => DEPRIVED_TROUBLES.includes(choice));
+}
+
+export function pastSelectionComplete(system) {
+  return system?.past !== "deprived" || validDeprivedTroubles(system.deprivedTroubles);
+}
+
 export const MERCHANT_SPECIALTIES = ["unset", "quartermaster", "navigator", "medic", "mechanic"];
 
 export const MERCHANT_HIRING = [

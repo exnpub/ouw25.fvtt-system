@@ -6,6 +6,38 @@ const styles = await readFile(new URL("../dist/ouw25/styles/ouw25.css", import.m
 const fontStyles = await readFile(new URL("../dist/ouw25/styles/fonts.css", import.meta.url), "utf8");
 const template = await readFile(new URL("../dist/ouw25/templates/actor-notes.hbs", import.meta.url), "utf8");
 const actorCreateTemplate = await readFile(new URL("../dist/ouw25/templates/actor-create.hbs", import.meta.url), "utf8");
+const bargainTemplate = await readFile(new URL("../dist/ouw25/templates/bargain.hbs", import.meta.url), "utf8");
+const checkCardTemplate = await readFile(new URL("../dist/ouw25/templates/check-card.hbs", import.meta.url), "utf8");
+
+test("gambler reel glow respects reduced motion and does not intercept clicks", () => {
+  assert.match(styles, /\.ouw25-unluck-reel::after\s*\{[^}]*box-shadow:\s*inset[^}]*pointer-events:\s*none;/s);
+  assert.match(styles, /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.ouw25-unluck-reel::after\s*\{\s*animation:\s*ouw25-unluck-reel-glow/s);
+  assert.match(styles, /@keyframes ouw25-unluck-reel-glow\s*\{[\s\S]*?opacity:/);
+});
+
+test("gambler roll button glows only while enabled and respects reduced motion", () => {
+  const button = String.raw`body\.game \.application\.ouw25\.ouw25-unluck-dialog \.form-footer button\[data-action="ok"\]:not\(:disabled\)::after`;
+  assert.match(styles, new RegExp(`${button}\\s*\\{[^}]*box-shadow:\\s*inset[^}]*pointer-events:\\s*none;`, "s"));
+  assert.match(styles, new RegExp(`@media \\(prefers-reduced-motion: no-preference\\)\\s*\\{\\s*${button}\\s*\\{\\s*animation:\\s*ouw25-unluck-reel-glow calc\\(12\\.8s / 1\\.3\\)`));
+});
+
+test("deprived past trouble list uses compact vertical spacing", () => {
+  assert.match(template, /<h6>\{\{localize "OUW25\.Past\.TroublesTitle"\}\}<\/h6>/);
+  assert.match(styles, /\.ouw25 \.ouw25-past-troubles\s*\{\s*display:\s*grid;\s*gap:\s*0\.0125rem;/);
+  assert.match(styles, /\.ouw25 \.ouw25-past-troubles > h6\s*\{\s*margin-block:\s*0\.25rem 0\.025rem;/);
+  assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-past-troubles > h6\s*\{\s*font-weight:\s*700;/);
+  assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-personal-actions\s*\{[^}]*margin-block-start:\s*10px;[^}]*margin-block-end:\s*0;/s);
+  assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-personal-actions \+ p\s*\{[^}]*margin-block-start:\s*0;[^}]*padding-block-start:\s*10px;/s);
+  assert.match(styles, /\.ouw25 \.ouw25-past-troubles > button\s*\{[^}]*margin-block-start:\s*0\.15rem;/s);
+});
+
+test("manual player-side guidance uses small caps across sheets, tools, and result cards", () => {
+  assert.match(template, /<p class="ouw25-manual-guidance">\{\{localize "OUW25\.PersonalAction\.Manual"\}\}<\/p>/);
+  assert.match(bargainTemplate, /class="ouw25-manual-guidance">\{\{localize "OUW25\.BargainCalc\.Manual"\}\}/);
+  assert.match(checkCardTemplate, /ouw25-check-result\{\{#if bargainCard\}\} ouw25-manual-guidance/);
+  assert.match(checkCardTemplate, /\{\{#if hint\}\}<p class="ouw25-manual-guidance">\{\{hint\}\}<\/p>/);
+  assert.match(styles, /\.ouw25-manual-guidance\s*\{\s*font-variant:\s*small-caps;/);
+});
 
 test("merchant past and hiring appear above merits and flaws", () => {
   const attributes = template.slice(template.indexOf('{{#> ouw25-tab tab=tabs.attributes layout="ouw25-merchant-layout"}}'),
@@ -45,6 +77,28 @@ test("ordinary system dialogs use paper and raised buttons without restyling the
   assert.match(styles, new RegExp(`${scope} :is\\(\\.dialog-content, \\.form-footer\\) button:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--ouw25-dialog-button-gradient\\)[^}]*box-shadow`, "s"));
   assert.match(styles, new RegExp(`${scope} :is\\(\\.dialog-content, \\.form-footer\\) button:hover:not\\(:disabled\\)\\s*\\{[^}]*background:\\s*var\\(--ouw25-dialog-button-gradient\\)`, "s"));
   assert.match(styles, new RegExp(`${scope} :is\\(\\.dialog-content, \\.form-footer\\) button:focus-visible\\s*\\{[^}]*outline:`, "s"));
+});
+
+test("short sheet prompts are modal while the main tools remain nonmodal", async () => {
+  const configs = [];
+  const calls = [...module.matchAll(/^([ \t]*)const \w+ = await foundry\.applications\.api\.DialogV2\.(?:input|confirm)\(\{\n/gm)];
+  for (const call of calls) {
+    const bodyStart = call.index + call[0].length;
+    const indent = call[1];
+    const bodyEnd = module.indexOf(`\n${indent}});`, bodyStart);
+    assert.notEqual(bodyEnd, -1, "dialog configuration must be closed");
+    configs.push(module.slice(bodyStart, bodyEnd));
+  }
+  assert.equal(configs.length, 13);
+  for (const config of configs) assert.match(config, /\bmodal:\s*true\b/);
+  assert.match(module, /modal:\s*dialogOptions\.modal\s*\?\?\s*true/);
+
+  const collisionTransfer = await readFile(new URL("../dist/ouw25/module/collision-transfer.mjs", import.meta.url), "utf8");
+  const bargainDialog = await readFile(new URL("../dist/ouw25/module/bargain-dialog.mjs", import.meta.url), "utf8");
+  const unluckDialog = await readFile(new URL("../dist/ouw25/module/unluck-dialog.mjs", import.meta.url), "utf8");
+  assert.match(collisionTransfer, /DialogV2\.confirm\(\{\s*classes:\s*\["ouw25"\],\s*modal:\s*true,/);
+  assert.match(bargainDialog, /modal:\s*false/);
+  assert.match(unluckDialog, /modal:\s*false/);
 });
 
 test("system messages use a width-scaled frame while retaining private message borders", async () => {
@@ -813,6 +867,8 @@ test("journal page headings have only an accent gradient along the bottom", () =
 
 test("hiring actions match past action dimensions and voyage content has bottom clearance", () => {
   assert.match(styles, /\.ouw25-personal-actions > button,\s*body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-profile-details > button\[data-source="hiring"\]\s*\{[^}]*inline-size:\s*auto;[^}]*padding:\s*0\.2rem 0\.35rem;/s);
+  assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-personal-actions\s*\{[^}]*row-gap:\s*0\.3rem;/s);
+  assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-personal-actions > button\s*\{\s*padding-block:\s*0\.3rem;/);
   assert.match(styles, /\.ouw25-profile-details > button\[data-source="hiring"\]:last-child\s*\{\s*margin-block-end:\s*0\.25rem;/);
   assert.match(styles, /\.ouw25-personal-actions > button,\s*body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-profile-details > button\[data-source="hiring"\],[^}]*font-size:\s*0\.8em;/s);
   assert.match(styles, /fieldset\.ouw25-voyage:has\(> legend\.ouw25-header-clip\.ouw25-clipped-heading\)\s*\{\s*padding:\s*1\.25rem 1rem;/);

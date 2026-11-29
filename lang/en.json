@@ -523,7 +523,18 @@
       "sleeper": "Sleeper",
       "defect": "Defect",
       "slave": "Enslaved",
-      "Fragile": "Fragility selected (second wound is lethal)"
+      "Fragile": "Fragility selected (second wound is lethal)",
+      "TroublesTitle": "Choose two troubles",
+      "TroublesSave": "Confirm choices",
+      "TroublesInvalid": "Choose exactly two different troubles.",
+      "Troubles": {
+        "fragile": "Fragility — the second wound is lethal",
+        "vendetta": "Vendetta — attempts on your life",
+        "target": "Easy target — kidnapping attempts",
+        "celebrity": "Celebrity — attempts to involve you in schemes",
+        "allergies": "Fussiness — allergy attacks",
+        "narcolepsy": "Narcolepsy — sleep attacks after failure"
+      }
     },
     "Specialty": {
       "Title": "Specialty",
@@ -553,7 +564,7 @@
         "veteran": "A partial success finds a comrade in ports larger than a village; isolated places require full success. A comrade gives reliable information and may lend muscle in a major port. Refusing a favor strains the relationship.",
         "seeker": "You have scholarly contacts, access to closed libraries, and leads on contracts. Envious rivals start a new scheme once the last one is resolved.",
         "colonist": "You know the supply markets. Check for discounts on each deal, foraging at sea once per watch, and urban trouble at most once per session.",
-        "deprived": "You have merchant aristocracy connections and start with five times the usual money. Choose two troubles; mark fragility if it is one of them.",
+        "deprived": "You have merchant aristocracy connections and start with five times the usual money. Choose two troubles.",
         "savage": "You know wildlife and field medicine. +2 advantages when hunting, +2 complications in social checks; medic is your only specialty. Forage on wild islands once per watch.",
         "reconstructed": "You know law, etiquette, and the underworld. You have an advantage when persuading or deceiving under pressure. A direct order from an official must be obeyed or you lose consciousness. Check for customs and former accomplices separately in each port.",
         "remnant": "Start with 3 luck marks (record manually). Strain grows twice as fast and social collisions gain one complication. You witness an accident in each port.",

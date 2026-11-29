@@ -1,6 +1,7 @@
 import { resolveCollision } from "./collision.mjs";
 import { DEBT_DIRECTIONS, debtTotals, pensionBalanceAfterDeposit, pensionProgress } from "./finance.mjs";
 import { lethalWoundSlot, MERCHANT_PASTS, pastFromRoll, startingPocketMoney } from "./merchant.mjs";
+import { DEPRIVED_TROUBLES, validDeprivedTroubles } from "./merchant.mjs";
 import { availableSpecialties, isSpecialtyAllowed, MERCHANT_SPECIALTIES, specialtyFromRoll } from "./merchant.mjs";
 import { dreamFromRoll, hiringFromRoll, MERCHANT_HIRING, merchantNameFromRolls } from "./merchant.mjs";
 import { COMPARTMENT_SPACE, MAX_SHIP_CLASS, MOUNT_CHOICES, SHIP_SLOT_COUNT, shipConfiguration, shipHold } from "./ship.mjs";
@@ -137,6 +138,29 @@ class Ouw25Actor extends foundry.documents.Actor {
   async _preUpdate(changed, options, user) {
     if (this.type === "merchant" && this.system) {
       const past = changed["system.past"] ?? changed.system?.past;
+      const troubles = changed["system.deprivedTroubles"] ?? changed.system?.deprivedTroubles;
+      const fragile = changed["system.fragile"] ?? changed.system?.fragile;
+      if (isPastLocked(this) && this.system.past === "deprived"
+        && ((troubles !== undefined && JSON.stringify(troubles) !== JSON.stringify(this.system.deprivedTroubles))
+          || (fragile !== undefined && fragile !== this.system.fragile))) {
+        ui.notifications.warn(game.i18n.localize("OUW25.Past.Locked"));
+        return false;
+      }
+      if (troubles === undefined && fragile !== undefined && this.system.past === "deprived"
+        && validDeprivedTroubles(this.system.deprivedTroubles)
+        && fragile !== this.system.deprivedTroubles.includes("fragile")) {
+        ui.notifications.warn(game.i18n.localize("OUW25.Past.TroublesInvalid"));
+        return false;
+      }
+      if (troubles !== undefined) {
+        if ((past ?? this.system.past) !== "deprived" || !validDeprivedTroubles(troubles)) {
+          ui.notifications.warn(game.i18n.localize("OUW25.Past.TroublesInvalid"));
+          return false;
+        }
+        changed.system ??= {};
+        changed.system.fragile = troubles.includes("fragile");
+        delete changed["system.fragile"];
+      }
       if (past !== undefined && past !== this.system.past) {
         if (isPastLocked(this)) {
           ui.notifications.warn(game.i18n.localize("OUW25.Past.Locked"));
@@ -152,6 +176,7 @@ class Ouw25Actor extends foundry.documents.Actor {
         if (Object.hasOwn(changed, `system.${field}`)) projected[field] = changed[`system.${field}`];
       }
       if (past !== undefined) projected.past = past;
+      if (troubles !== undefined) projected.deprivedTroubles = troubles;
       const hadPast = Boolean(this.system.past && this.system.past !== "unset");
       const hasPast = Boolean(projected.past && projected.past !== "unset");
       if (hasPast && ((hadPast && (this.system.pastLocked || hasTraitPair(this))) || hasTraitPair(this, projected))) {
@@ -210,6 +235,7 @@ class Ouw25Actor extends foundry.documents.Actor {
       ...dialogOptions,
       classes: ["ouw25", ...(dialogOptions.classes ?? [])],
       window: { ...dialogOptions.window, title },
+      modal: dialogOptions.modal ?? true,
       content,
       rejectClose: false,
       ok: { icon: "fa-solid fa-check", label: title, ...dialogOptions.ok }
@@ -305,6 +331,7 @@ class MerchantModel extends NotesModel {
       specialty: new foundry.data.fields.StringField({ initial: "unset", choices: MERCHANT_SPECIALTIES }),
       past: new foundry.data.fields.StringField({ initial: "unset", choices: MERCHANT_PASTS }),
       pastLocked: new foundry.data.fields.BooleanField({ initial: false }),
+      deprivedTroubles: new foundry.data.fields.ArrayField(new StringField({ choices: DEPRIVED_TROUBLES }), { initial: [] }),
       merit: new StringField({ initial: "unset", choices: ["unset", ...MERCHANT_TRAITS.merit] }),
       flaw: new StringField({ initial: "unset", choices: ["unset", ...MERCHANT_TRAITS.flaw] }),
       dream: new StringField({ initial: "" }),
@@ -473,6 +500,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       rollCreation: Ouw25ActorSheet.rollCreation,
       rollPersonalAction: Ouw25ActorSheet.rollPersonalAction,
       editTrait: Ouw25ActorSheet.editTrait,
+      savePastTroubles: Ouw25ActorSheet.savePastTroubles,
       editShipEntry: Ouw25ActorSheet.editShipEntry,
       deleteShipEntry: Ouw25ActorSheet.deleteShipEntry,
       editRecord: Ouw25ActorSheet.editRecord,
@@ -724,7 +752,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         return;
       }
       const confirmed = await foundry.applications.api.DialogV2.confirm({
-        classes: ["ouw25"], window: { title: game.i18n.localize("OUW25.Founders.Transfer") },
+        classes: ["ouw25"], modal: true, window: { title: game.i18n.localize("OUW25.Founders.Transfer") },
         content: await foundry.applications.handlebars.renderTemplate("systems/ouw25/templates/captain-card.hbs", {
           cooperative: cooperative.name, previous: previous.actor?.name ?? game.i18n.localize("OUW25.Founders.NoCaptain"),
           next: next.name, confirm: true
@@ -756,6 +784,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       .map(async item => [item.id, await journalPresentation(item, game.user)])));
     const journal = item => journalStates.has(item.id) ? { journal: journalStates.get(item.id) } : {};
     const merchant = type === "merchant";
+    const pastLocked = merchant && isPastLocked(this.actor);
     const pension = merchant ? pensionProgress(system.pensionBalance) : null;
     const lethal = merchant ? lethalWoundSlot(system.past, system.fragile) : null;
     const specialtyCount = merchant ? availableSpecialties(system.past).length : 0;
@@ -981,9 +1010,11 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         pasts: MERCHANT_PASTS.map(value => ({
           value, label: `OUW25.Past.${value}`, selected: value === system.past
         })),
-        pastLocked: isPastLocked(this.actor),
-        showFragile: system.past === "deprived",
-        fragile: system.fragile,
+        pastLocked,
+        pastTroubles: system.past === "deprived" ? DEPRIVED_TROUBLES.map(value => ({
+          value, label: `OUW25.Past.Troubles.${value}`,
+          selected: system.deprivedTroubles?.includes(value) || (value === "fragile" && system.fragile)
+        })).filter(choice => !pastLocked || choice.selected) : null,
         luck: system.luck,
         luckNumberScale: luckNumberScale(system.luck),
         canSpend: system.luck > 0,
@@ -1219,6 +1250,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       });
       const data = await foundry.applications.api.DialogV2.input({
         classes: ["ouw25"],
+        modal: true,
         window: { title: game.i18n.localize(item ? "OUW25.Debt.Edit" : `${key}.Add`) },
         content, rejectClose: false, ok: { label: game.i18n.localize("OUW25.Save") }
       });
@@ -1249,6 +1281,24 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     }
   }
 
+  static async savePastTroubles(_event, target) {
+    const actor = this.actor;
+    if (!this.isEditable || actor.type !== "merchant" || actor.system.past !== "deprived"
+      || isPastLocked(actor) || this.#recordPending) return;
+    const choices = [...target.closest("[data-past-troubles]").querySelectorAll("input[data-past-trouble]:checked")]
+      .map(input => input.value);
+    if (!validDeprivedTroubles(choices)) {
+      ui.notifications.warn(game.i18n.localize("OUW25.Past.TroublesInvalid"));
+      return;
+    }
+    this.#recordPending = true;
+    try {
+      await actor.update({ "system.deprivedTroubles": choices });
+    } finally {
+      this.#recordPending = false;
+    }
+  }
+
   static async editTrait(event, target) {
     const actor = this.actor;
     const { creation: kind, recordId: id } = target.dataset;
@@ -1266,6 +1316,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       });
       const data = await foundry.applications.api.DialogV2.input({
         classes: ["ouw25"],
+        modal: true,
         window: { title: i18n.localize(id ? "OUW25.Debt.Edit" : `OUW25.Trait.${kind}.Add`) },
         content, rejectClose: false, ok: { label: i18n.localize("OUW25.Save") }
       });
@@ -1338,6 +1389,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       });
       const data = await foundry.applications.api.DialogV2.input({
         classes: ["ouw25"],
+        modal: true,
         window: { title: game.i18n.localize(requestedField ? "OUW25.Debt.Edit" : `OUW25.ShipList.Add.${kind}`) },
         content, rejectClose: false, ok: { label: game.i18n.localize("OUW25.Save") }
       });
@@ -1371,7 +1423,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     this.#recordPending = true;
     try {
       const confirmed = await foundry.applications.api.DialogV2.confirm({
-        classes: ["ouw25"], window: { title: game.i18n.localize("OUW25.Debt.Delete") },
+        classes: ["ouw25"], modal: true, window: { title: game.i18n.localize("OUW25.Debt.Delete") },
         content: `<p>${game.i18n.localize("OUW25.ShipList.ConfirmDelete")}</p>`, rejectClose: false
       });
       if (!confirmed || !this.isEditable) return;
@@ -1401,6 +1453,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     try {
       const confirmed = await foundry.applications.api.DialogV2.confirm({
         classes: ["ouw25"],
+        modal: true,
         window: { title: game.i18n.localize("OUW25.Debt.Delete") },
         content: `<p>${game.i18n.localize(`${key}.ConfirmDelete`)}</p>`,
         rejectClose: false
@@ -1466,6 +1519,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
     try {
       const confirmed = await foundry.applications.api.DialogV2.confirm({
         classes: ["ouw25"],
+        modal: true,
         window: { title: i18n.localize(`OUW25.Creation.Roll${key}`) },
         content: `<p>${i18n.format(`OUW25.Creation.Confirm${key}`, { formula })}</p>`,
         rejectClose: false
@@ -1552,6 +1606,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       pensionBalanceAfterDeposit(actor.system.pensionBalance, amount);
       const confirmed = await foundry.applications.api.DialogV2.confirm({
         classes: ["ouw25"],
+        modal: true,
         window: { title: i18n.localize("OUW25.Finance.Deposit") },
         content: `<p>${i18n.format("OUW25.Finance.ConfirmDeposit", { amount: Number(amount) })}</p>`,
         rejectClose: false
@@ -1605,6 +1660,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const title = i18n.localize(`OUW25.Voyage.${enabling ? "EnableForced" : "DisableForced"}`);
       const inputs = await foundry.applications.api.DialogV2.input({
         classes: ["ouw25"],
+        modal: true,
         window: { title },
         content: `<p>${i18n.localize("OUW25.Voyage.ForcedRisk")}</p>
           <label>${i18n.localize("OUW25.Voyage.AdditionalDice")}<input type="number" name="additionalDice" min="0" max="100" step="1" value="0" required></label>
@@ -1738,6 +1794,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const reset = prepareVoyageReset(actor.system);
       const confirmed = await foundry.applications.api.DialogV2.confirm({
         classes: ["ouw25"],
+        modal: true,
         window: { title: i18n.localize("OUW25.Voyage.ResetCounters") },
         content: `<p>${i18n.localize("OUW25.Voyage.ConfirmReset")}</p>`,
         rejectClose: false
@@ -1778,6 +1835,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const startingUnrest = actor.system.unrest;
       const inputs = await foundry.applications.api.DialogV2.input({
         classes: ["ouw25"],
+        modal: true,
         window: { title: i18n.localize("OUW25.Voyage.Psychotherapy") },
         content: `<label>${i18n.localize("OUW25.Voyage.AdditionalDice")}<input type="number" name="additionalDice" min="0" max="100" step="1" value="0" required></label>
           <label>${i18n.localize("OUW25.Voyage.Complications")}<input type="number" name="complications" min="0" max="104" step="1" value="0" required></label>`,
@@ -1847,6 +1905,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
       const startingUnrest = actor.system.unrest;
       const inputs = await foundry.applications.api.DialogV2.input({
         classes: ["ouw25"],
+        modal: true,
         window: { title: i18n.localize("OUW25.Voyage.IncreaseUnrest") },
         content: `<label>${i18n.localize("OUW25.Voyage.IncreaseAmount")}
           <select name="increaseType">
@@ -1924,6 +1983,7 @@ class Ouw25ActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
         const label = i18n.localize("OUW25.PersonalAction.Successes");
         const data = await foundry.applications.api.DialogV2.input({
           classes: ["ouw25"],
+          modal: true,
           window: { title },
           content: `<label>${label}<input type="number" name="successes" min="1" max="100" step="1" value="1" required></label>`,
           rejectClose: false
@@ -2000,7 +2060,8 @@ function queueCaptainReconciliation(cooperative) {
 function lockPastAfterTrait(item, userId) {
   const actor = item.parent;
   if (item.type !== "trait" || actor?.type !== "merchant" || !actor.isOwner || actor.system.pastLocked
-    || !isPastLocked(actor) || (game.users?.activeGM ? !game.user.isActiveGM : game.user.id !== userId)) return;
+    || !actor.system.past || actor.system.past === "unset" || !hasTraitPair(actor)
+    || (game.users?.activeGM ? !game.user.isActiveGM : game.user.id !== userId)) return;
   actor.update({ "system.pastLocked": true }).catch(error => {
     console.error("OUW25 | Failed to lock past", error);
     ui.notifications.error(game.i18n.localize("OUW25.SaveStatus.Error"));
@@ -2009,7 +2070,8 @@ function lockPastAfterTrait(item, userId) {
 
 function guardTraitChange(item) {
   const actor = item.parent;
-  if (item.type !== "trait" || actor?.type !== "merchant" || actor.system.pastLocked || !isPastLocked(actor)) return;
+  if (item.type !== "trait" || actor?.type !== "merchant" || actor.system.pastLocked
+    || !actor.system.past || actor.system.past === "unset" || !hasTraitPair(actor)) return;
   if (actor.isOwner) actor.update({ "system.pastLocked": true }).catch(error => {
     console.error("OUW25 | Failed to lock past", error);
     ui.notifications.error(game.i18n.localize("OUW25.SaveStatus.Error"));
@@ -2089,7 +2151,8 @@ Hooks.once("ready", async () => {
   if (!game.user.isActiveGM) return;
   syncPendingTokenNames();
   for (const actor of game.actors) {
-    if (actor.type === "merchant" && actor.system && !actor.system.pastLocked && isPastLocked(actor)) {
+    if (actor.type === "merchant" && actor.system && !actor.system.pastLocked
+      && actor.system.past && actor.system.past !== "unset" && hasTraitPair(actor)) {
       try { await actor.update({ "system.pastLocked": true }); }
       catch (error) { console.error("OUW25 | Failed to migrate past lock", error); }
     } else if (actor.type === "cooperative" && actor.system?.founders?.length) {
