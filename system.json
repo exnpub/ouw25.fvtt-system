@@ -44,11 +44,11 @@
       "path": "lang/ru.json"
     }
   ],
-  "url": "https://github.com/anmcarrow/ouw25_fvtt_system",
-  "readme": "https://github.com/anmcarrow/ouw25_fvtt_system#readme",
-  "bugs": "https://github.com/anmcarrow/ouw25_fvtt_system/issues",
-  "changelog": "https://github.com/anmcarrow/ouw25_fvtt_system/releases",
-  "manifest": "https://github.com/anmcarrow/ouw25_fvtt_system/releases/latest/download/system.json",
+  "url": "https://github.com/exnpub/ouw25.fvtt-system",
+  "readme": "https://github.com/exnpub/ouw25.fvtt-system#readme",
+  "bugs": "https://github.com/exnpub/ouw25.fvtt-system/issues",
+  "changelog": "https://github.com/exnpub/ouw25.fvtt-system/releases",
+  "manifest": "https://github.com/exnpub/ouw25.fvtt-system/releases/latest/download/system.json",
   "download": "https://github.com/exnpub/ouw25.fvtt-system/releases/download/v0.1.125/ouw25.zip",
   "flags": {
     "ouw25": {

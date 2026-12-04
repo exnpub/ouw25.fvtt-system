@@ -1344,7 +1344,7 @@ body.game .application.ouw25 .ouw25-notes .ouw25-personal-actions + p {
 }
 
 .ouw25 .ouw25-past-troubles > h6 {
-  margin-block: 0.25rem 0.025rem;
+  margin-block: 0.25rem 5px;
 }
 
 body.game .application.ouw25 .ouw25-notes .ouw25-past-troubles > h6 {
@@ -5261,6 +5261,10 @@ body.game .application.ouw25-journal .journal-sidebar .toc li.page > .page-headi
   font-family: "Alice", Georgia, serif;
 }
 
+body.game .application.ouw25-journal .journal-sidebar .toc li.heading.h2 > .heading-link {
+  font-family: "Alice", Georgia, serif;
+}
+
 body.game .application.journal-entry .journal-sidebar .toc .page-heading :is(.page-number, .page-index) {
   color: #edcd79;
 }
@@ -5359,6 +5363,10 @@ body.game .application.ouw25-journal .journal-entry-page {
 body.game .application.ouw25-journal .journal-entry-page :is(h1, h2, h3, h4, h5, h6) {
   color: var(--ouw25-color-accent);
   font-family: var(--ouw25-font-heading);
+}
+
+body.game .application.ouw25-journal .journal-entry-page h1 {
+  margin-block-end: 20px;
 }
 
 body.game .application.ouw25-journal .journal-entry-page :is(h1, h2) {

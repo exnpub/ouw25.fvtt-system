@@ -24,7 +24,7 @@ export function renderSystemInfo(html) {
 
   const links = document.createElement("ul");
   links.className = "ouw25-system-links";
-  const repository = (game.system.url || "https://github.com/anmcarrow/ouw25_fvtt_system").replace(/\/+$/, "");
+  const repository = (game.system.url || "https://github.com/exnpub/ouw25.fvtt-system").replace(/\/+$/, "");
   for (const [label, url] of [
     ["ReleaseNotes", game.system.changelog || `${repository}/releases`],
     ["Issues", game.system.bugs || `${repository}/issues`],

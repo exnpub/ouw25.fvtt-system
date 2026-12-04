@@ -24,7 +24,7 @@ test("gambler roll button glows only while enabled and respects reduced motion",
 test("deprived past trouble list uses compact vertical spacing", () => {
   assert.match(template, /<h6>\{\{localize "OUW25\.Past\.TroublesTitle"\}\}<\/h6>/);
   assert.match(styles, /\.ouw25 \.ouw25-past-troubles\s*\{\s*display:\s*grid;\s*gap:\s*0\.0125rem;/);
-  assert.match(styles, /\.ouw25 \.ouw25-past-troubles > h6\s*\{\s*margin-block:\s*0\.25rem 0\.025rem;/);
+  assert.match(styles, /\.ouw25 \.ouw25-past-troubles > h6\s*\{\s*margin-block:\s*0\.25rem 5px;/);
   assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-past-troubles > h6\s*\{\s*font-weight:\s*700;/);
   assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-personal-actions\s*\{[^}]*margin-block-start:\s*10px;[^}]*margin-block-end:\s*0;/s);
   assert.match(styles, /body\.game \.application\.ouw25 \.ouw25-notes \.ouw25-personal-actions \+ p\s*\{[^}]*margin-block-start:\s*0;[^}]*padding-block-start:\s*10px;/s);
@@ -836,6 +836,7 @@ test("record journals share the sheet palette and paper without perforation or t
   assert.doesNotMatch(styles, /\.application\.ouw25-journal \.journal-entry-pages\s*\{/);
   assert.match(styles, /\.application\.ouw25-journal \.journal-sidebar\s*\{[^}]*background:\s*url\("\.\/images\/leather\.webp"\) center \/ auto 100% no-repeat;/s);
   assert.match(styles, /\.application\.ouw25-journal \.journal-sidebar search input::placeholder\s*\{\s*color:\s*rgba\(255, 248, 238, 0\.6\);\s*opacity:\s*1;/);
+  assert.match(styles, /body\.game \.application\.ouw25-journal \.journal-sidebar \.toc li\.heading\.h2 > \.heading-link\s*\{\s*font-family:\s*"Alice", Georgia, serif;/);
   assert.match(styles, /\.application\.journal-entry \.journal-sidebar \.toc \.page-heading :is\(\.page-number, \.page-index\)\s*\{\s*background-image:\s*var\(--ouw25-border-gradient\);\s*background-clip:\s*text;\s*-webkit-text-fill-color:\s*transparent;/);
   assert.match(styles, /\.application\.ouw25-journal \.journal-sidebar \.action-buttons button\s*\{\s*border:\s*1px solid transparent;\s*border-image:\s*var\(--ouw25-border-gradient\) 1;/);
   assert.match(styles, /@media \(forced-colors: active\) \{[\s\S]*?\.application\.ouw25-journal \.journal-sidebar \.action-buttons button\s*\{\s*border-image:\s*none;\s*border-color:\s*ButtonText;/);
@@ -859,6 +860,7 @@ test("journal page paragraphs use a larger font", () => {
 });
 
 test("journal page headings have only an accent gradient along the bottom", () => {
+  assert.match(styles, /body\.game \.application\.ouw25-journal \.journal-entry-page h1\s*\{\s*margin-block-end:\s*20px;/);
   assert.match(styles, /\.application\.ouw25-journal \.journal-entry-page :is\(h1, h2, h3\):first-child\s*\{[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;[^}]*border:\s*0;[^}]*border-block-end:\s*2px solid transparent;[^}]*border-image:\s*var\(--ouw25-border-gradient\) 0 0 1;/s);
   for (const [level, fallback] of [[1, "2em"], [2, "1.5em"], [3, "1.25em"]]) {
     assert.ok(styles.includes(`font-size: calc(var(--font-h${level}-size, ${fallback}) * 0.85);`));

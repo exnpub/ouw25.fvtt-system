@@ -73,19 +73,53 @@ function spinReels(root, blind) {
     }
     reel.replaceChildren(strip);
   }
-  return reduced;
 }
 
-async function showReels(root, dice, deduction, blind, reduced) {
+function showReels(root, dice, deduction, blind) {
   if (blind || !root.isConnected) return;
   const reels = root.querySelectorAll("[data-reel]"), values = reelValues(dice, deduction);
-  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-  if (!reduced) await pause(450);
-  for (let i = 0; i < reels.length && root.isConnected; i++) {
+  for (let i = 0; i < reels.length; i++) {
     reels[i].textContent = values[i] ?? "—";
-    if (!reduced && i < reels.length - 1) await pause(260);
   }
-  if (root.isConnected) await pause(1000);
+}
+
+export async function publishCheck(message, root, dice, deduction, blind) {
+  const { ChatMessage } = foundry.documents;
+  const canReveal = !blind && root.isConnected;
+  const token = canReveal ? foundry.utils.randomID() : null;
+  message.flags = { ...message.flags, "dice-so-nice": { ...message.flags?.["dice-so-nice"], skip: true },
+    ...(token ? { ouw25: { ...message.flags?.ouw25, checkAnimation: token } } : {}) };
+  message.sound = null;
+
+  let hook, timer, reveal, revealed = false;
+  const rendered = new Promise(resolve => { reveal = resolve; });
+  if (token) {
+    hook = Hooks.on("renderChatMessageHTML", chat => {
+      if (revealed || chat.getFlag("ouw25", "checkAnimation") !== token) return;
+      showReels(root, dice, deduction, false);
+      revealed = true;
+      reveal();
+    });
+  }
+  try {
+    try {
+      const sound = await foundry.audio.AudioHelper.play({ src: CONFIG.sounds.dice },
+        { recipients: message.whisper.filter(id => id !== game.user.id) });
+      const duration = Math.min(3000, Math.max(0, sound?.duration * 1000 || 0));
+      if (duration) await new Promise(resolve => setTimeout(resolve, duration));
+    } catch (error) {
+      console.warn("OUW25 | Check sound failed", error);
+    }
+    const created = await ChatMessage.create(message);
+    if (!created) throw new Error("Chat message was not created");
+    if (token && root.isConnected) {
+      await Promise.race([rendered, new Promise(resolve => { timer = setTimeout(resolve, 2000); })]);
+      if (!revealed) showReels(root, dice, deduction, false);
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (hook !== undefined) Hooks.off("renderChatMessageHTML", hook);
+  }
 }
 
 export async function openUnluck(actor, draft = null, title = null) {
@@ -397,7 +431,7 @@ export async function openUnluck(actor, draft = null, title = null) {
       if (!recipients.length) throw new Error("recipients");
       const mode = game.settings.get("core", "messageMode");
       const blind = ["blind", "blindroll"].includes(mode);
-      const reduced = spinReels(root, blind);
+      spinReels(root, blind);
       const roll = await new foundry.dice.Roll(`${calculation.diceCount}d6`).evaluate({ allowInteractive: !blind });
       const dice = roll.dice.flatMap(term => term.results.filter(result => result.active).map(result => result.result));
       const remaining = resolveCollision(dice, calculation.deduction).remaining + calculation.luck;
@@ -411,7 +445,6 @@ export async function openUnluck(actor, draft = null, title = null) {
         ui.notifications.error(game.i18n.localize("OUW25.Unluck.CostsFailed"));
         return false;
       }
-      await showReels(root, dice, calculation.deduction, blind, reduced);
       const result = game.i18n.format("OUW25.Collision.Result", {
         outcome: game.i18n.localize(`OUW25.Collision.${outcome}`), remaining
       });
@@ -441,8 +474,9 @@ export async function openUnluck(actor, draft = null, title = null) {
         message.whisper = ["public", "ic", "publicroll", "roll"].includes(mode)
           ? recipients : (message.whisper ?? []).filter(id => recipients.includes(id));
         if (!message.whisper.length) throw new Error("No authorized recipients");
-        await ChatMessage.create(message);
+        await publishCheck(message, root, dice, calculation.deduction, blind);
       } catch (error) {
+        for (const reel of root.querySelectorAll("[data-reel]")) reel.textContent = "—";
         console.error("OUW25 | Check chat failed", error);
         ui.notifications.error(game.i18n.localize("OUW25.Unluck.ChatFailed"));
       }

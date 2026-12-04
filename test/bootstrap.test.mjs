@@ -3010,7 +3010,7 @@ test("check stays open for repeated rolls and clears only spent draft resources"
   const { transferCollision, registerCollisionWindow } = await import(new URL("module/collision-transfer.mjs", dist));
   const oddsLabels = await Promise.all(["en", "ru"].map(async lang =>
     JSON.parse(await readFile(new URL(`lang/${lang}.json`, dist), "utf8")).OUW25.Unluck));
-  const previous = { game: globalThis.game, foundry: globalThis.foundry, document: globalThis.document,
+  const previous = { game: globalThis.game, foundry: globalThis.foundry, document: globalThis.document, CONFIG: globalThis.CONFIG,
     Hooks: globalThis.Hooks, ui: globalThis.ui, ResizeObserver: globalThis.ResizeObserver };
   const actor = { id: "repeat", uuid: "Actor.repeat", name: "Merchant", documentName: "Actor", type: "merchant",
     system: { past: "artist", luck: 2, pocketMoney: 500, wound1: true, wound2: false },
@@ -3059,7 +3059,7 @@ test("check stays open for repeated rolls and clears only spent draft resources"
   const dropZones = ["helpers", "leader"].map(kind => Object.assign(element(), { dataset: { drop: kind } }));
   const root = { isConnected: false, querySelector: selector => selectors[selector],
     querySelectorAll: selector => selector === "[data-drop]" ? dropZones : [] };
-  let dialog, chatCount = 0, updateCount = 0, hook, language = 0, lastCard, rollFormula;
+  let dialog, chatCount = 0, updateCount = 0, hook, language = 0, lastCard, rollFormula, rollOptions, chatMessage;
   globalThis.ResizeObserver = class {
     constructor(callback) { this.callback = callback; observer = this; }
     observe(target) { this.target = target; }
@@ -3068,6 +3068,7 @@ test("check stays open for repeated rolls and clears only spent draft resources"
   globalThis.document = { createElement: element, createTextNode: text => ({ textContent: text }) };
   globalThis.Hooks = { on: (_name, callback) => { hook = callback; return callback; }, off() {} };
   globalThis.ui = { notifications: { warn: () => assert.fail("unexpected warning"), error: () => assert.fail("unexpected error") } };
+  globalThis.CONFIG = { sounds: { dice: "sounds/dice.wav" } };
   globalThis.game = { actors: new Map([[actor.id, actor], [cooperative.id, cooperative], [helper.id, helper]]), user: {}, users: [{ id: "gm", isGM: true }],
     i18n: { localize: key => key, format: (label, values) => label === "OUW25.Unluck.DonationTotal" ? `${values.amount} og.`
       : label === "OUW25.Unluck.OddsValues" ? oddsLabels[language].OddsValues.replace(/\{(\w+)\}/g, (_, name) => values[name]) : label },
@@ -3082,16 +3083,16 @@ test("check stays open for repeated rolls and clears only spent draft resources"
       render() { this.element = root; this.rendered = true; this.handlers.render(); }
       close() { this.rendered = false; this.handlers.close(); }
     } }
-  }, dice: { Roll: class {
+  }, audio: { AudioHelper: { play: async () => ({ duration: 0 }) } }, dice: { Roll: class {
     constructor(formula) { rollFormula = formula; }
-    async evaluate() { this.dice = [{ results: [6, 6, 2, 2].map(result => ({ active: true, result })) }]; return this; }
+    async evaluate(options) { rollOptions = options; this.dice = [{ results: [6, 6, 2, 2].map(result => ({ active: true, result })) }]; return this; }
   } }, documents: {
     Actor: { fromDropData: async () => helper, updateDocuments: async updates => {
       updateCount++;
       for (const [key, value] of Object.entries(updates[0])) if (key.startsWith("system.")) actor.system[key.slice(7)] = value;
       hook(actor);
     } },
-    ChatMessage: { getSpeaker: () => ({}), applyRollMode() {}, create: async () => { chatCount++; } }
+    ChatMessage: { getSpeaker: () => ({}), applyRollMode() {}, create: async message => { chatCount++; chatMessage = message; return {}; } }
   } };
   try {
     const open = openUnluck(actor);
@@ -3203,6 +3204,10 @@ test("check stays open for repeated rolls and clears only spent draft resources"
     assert.equal(minus.disabled, true);
     assert.equal(updateCount, 2);
     assert.equal(chatCount, 2);
+    assert.deepEqual(rollOptions, { allowInteractive: true });
+    assert.equal(chatMessage.flags["dice-so-nice"].skip, true);
+    assert.equal(chatMessage.rolls.length, 1);
+    assert.equal(chatMessage.sound, null);
     assert.equal(dialog.rendered, true);
     await transferCollision(actor, "check", { leader: actor, helpers: [helper], advantages: "2", complications: "0" }, () => {});
     assert.equal(fields.advantages.value, "2");
@@ -3243,6 +3248,75 @@ test("check stays open for repeated rolls and clears only spent draft resources"
     dialog.close();
     assert.equal(observer.disconnected, true);
     await open;
+  } finally {
+    Object.assign(globalThis, previous);
+  }
+});
+
+test("check reveals reels when its chat card renders after the dice sound", async () => {
+  const { publishCheck } = await import(new URL("module/unluck-dialog.mjs", dist));
+  const previous = Object.fromEntries(["Hooks", "CONFIG", "foundry", "game"].map(key => [key, globalThis[key]]));
+  const reels = Array.from({ length: 4 }, () => ({ textContent: "spinning" }));
+  const root = { isConnected: true, querySelectorAll: () => reels };
+  let handler, off = 0, resolveSound, resolveCreate, message;
+  const sound = new Promise(resolve => { resolveSound = resolve; });
+  const created = new Promise(resolve => { resolveCreate = resolve; });
+  const events = [];
+  globalThis.game = { user: { id: "player" } };
+  globalThis.CONFIG = { sounds: { dice: "sounds/dice.wav" } };
+  globalThis.Hooks = {
+    on(name, callback) { assert.equal(name, "renderChatMessageHTML"); handler = callback; return callback; },
+    off(name, callback) { assert.equal(name, "renderChatMessageHTML"); assert.equal(callback, handler); off++; }
+  };
+  globalThis.foundry = {
+    utils: { randomID: () => "check-token" },
+    audio: { AudioHelper: { play(data, options) {
+      events.push("sound");
+      assert.equal(data.src, "sounds/dice.wav");
+      assert.deepEqual(options.recipients, ["gm"]);
+      return sound;
+    } } },
+    documents: { ChatMessage: { create(data) { events.push("create"); message = data; return created; } } }
+  };
+  try {
+    const operation = publishCheck({ whisper: ["gm", "player"], rolls: [{}] }, root, [2, 6, 3, 6, 6, 6, 6], 0, false);
+    assert.deepEqual(events, ["sound"]);
+    assert.deepEqual(reels.map(reel => reel.textContent), Array(4).fill("spinning"));
+    resolveSound({ duration: 0.03 });
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.deepEqual(events, ["sound"]);
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.deepEqual(events, ["sound", "create"]);
+    assert.equal(message.flags["dice-so-nice"].skip, true);
+    assert.equal(message.sound, null);
+    handler({ getFlag: () => "another-token" });
+    assert.equal(reels[0].textContent, "spinning");
+    resolveCreate({});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reels[0].textContent, "spinning");
+    handler({ getFlag: () => "check-token" });
+    await operation;
+    assert.deepEqual(reels.map(reel => reel.textContent), ["6", "6", "6", "6+"]);
+    assert.equal(off, 1);
+
+    reels.forEach(reel => { reel.textContent = "?"; });
+    await publishCheck({ whisper: ["gm"], rolls: [{}] }, root, [6, 6, 6, 6], 0, true);
+    assert.deepEqual(reels.map(reel => reel.textContent), ["?", "?", "?", "?"]);
+    assert.equal(off, 1);
+
+    foundry.documents.ChatMessage.create = async () => { throw new Error("chat failed"); };
+    await assert.rejects(publishCheck({ whisper: ["gm"] }, root, [6, 6, 6, 6], 0, false), /chat failed/);
+    assert.equal(off, 2);
+
+    foundry.documents.ChatMessage.create = async () => undefined;
+    await assert.rejects(publishCheck({ whisper: ["gm"] }, root, [6, 6, 6, 6], 0, false), /not created/);
+    assert.equal(off, 3);
+
+    root.isConnected = false;
+    foundry.documents.ChatMessage.create = async () => ({});
+    await publishCheck({ whisper: ["gm"] }, root, [6, 6, 6, 6], 0, false);
+    assert.deepEqual(reels.map(reel => reel.textContent), ["?", "?", "?", "?"]);
+    assert.equal(off, 3);
   } finally {
     Object.assign(globalThis, previous);
   }
